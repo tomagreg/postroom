@@ -248,6 +248,144 @@ def cmd_rapport_elements(args) -> int:
     return 0
 
 
+def _assurer_compte(con, cle: str) -> None:
+    """Ligne de la table comptes (créée au premier scan, ou ici pour changer le mode avant)."""
+    from postroom.config import COMPTES as C
+
+    nom, fournisseur = C[cle]
+    con.execute("INSERT OR IGNORE INTO comptes (cle, nom, fournisseur) VALUES (?, ?, ?)", (cle, nom, fournisseur))
+
+
+def cmd_mode(args) -> int:
+    from postroom import actions, db
+
+    con = db.connecter()
+    db.migrer(con)
+    _assurer_compte(con, args.compte)
+    if args.mode is None:
+        print(f"{args.compte} : mode {actions.mode(con, args.compte)}")
+        return 0
+    actions.changer_mode(con, args.compte, args.mode)
+    from postroom.boites.ecriture import peut_ecrire
+
+    note = "" if args.mode != "reel" or peut_ecrire(args.compte, "reel") else \
+        " (écriture non autorisée dans le code pour cette boîte : les actions resteront en erreur)"
+    print(f"{args.compte} : mode {args.mode}{note}")
+    return 0
+
+
+def cmd_planifier(args) -> int:
+    from postroom import actions, db
+
+    con = db.connecter()
+    db.migrer(con)
+    r = actions.planifier(con, args.compte)
+    detail = ", ".join(f"{k} {n}" for k, n in sorted(r.tri.items())) or "rien"
+    print(f"{args.compte} (mode {actions.mode(con, args.compte)}) : tri {detail} ; purge {r.purge}")
+    return 0
+
+
+def cmd_executer_actions(args) -> int:
+    from postroom import actions, db
+
+    con = db.connecter()
+    db.migrer(con)
+    r = actions.executer(con, args.compte, maintenant_=args.maintenant)
+    detail = ", ".join(f"{k} {n}" for k, n in sorted(r.par_type.items())) or "rien"
+    print(f"actions : {r.executees} exécutées, {r.simulees} simulées, {r.erreurs} erreurs "
+          f"({r.abandonnees} abandonnées) ; {detail}")
+    for aid, msg in r.detail_erreurs[:20]:
+        print(f"    #{aid} : {msg}")
+    return 1 if r.erreurs else 0
+
+
+def cmd_annuler(args) -> int:
+    from postroom import actions, db
+
+    con = db.connecter()
+    db.migrer(con)
+    try:
+        if args.geste:
+            actions.annuler_geste(con, args.geste)
+        else:
+            actions.annuler_action(con, args.action)
+    except actions.ErreurGeste as e:
+        print(f"échec : {e}")
+        return 1
+    print("annulé")
+    return 0
+
+
+def cmd_supprimer(args) -> int:
+    from postroom import actions, db
+
+    con = db.connecter()
+    db.migrer(con)
+    try:
+        r = actions.supprimer_element(con, args.element) if args.element else actions.supprimer_flux(con, args.flux)
+    except actions.ErreurGeste as e:
+        print(f"échec : {e}")
+        return 1
+    print(f"geste {r['geste_id']} : {len(r['actions'])} action(s) planifiée(s) {r['actions']}")
+    return 0
+
+
+def cmd_restaurer(args) -> int:
+    from postroom import actions, db
+
+    con = db.connecter()
+    db.migrer(con)
+    try:
+        r = actions.restaurer(con, args.mail)
+    except actions.ErreurGeste as e:
+        print(f"échec : {e}")
+        return 1
+    print(f"geste {r['geste_id']} : action {r['action_id']}, éléments réaffichés {r['elements']}")
+    return 0
+
+
+def cmd_purger(args) -> int:
+    from datetime import datetime, time, timezone
+
+    from postroom import actions, config, db
+
+    con = db.connecter()
+    db.migrer(con)
+    quand = datetime.now(timezone.utc)
+    if args.date:  # simule la date du jour (tests de la purge sans attendre 30 jours)
+        quand = datetime.combine(datetime.fromisoformat(args.date).date(), time(12), config.FUSEAU)
+    n = actions.planifier_purge(con, args.compte, quand)
+    con.commit()
+    print(f"{args.compte} : {n} mail(s) vers la Corbeille planifié(s)")
+    return 0
+
+
+def cmd_rapport_actions(args) -> int:
+    from postroom import actions, db
+
+    con = db.connecter()
+    db.migrer(con)
+    print(actions.rapport(con, args.compte))
+    return 0
+
+
+def cmd_verifier_emplacements(args) -> int:
+    from postroom import actions, db
+    from postroom.boites.ecriture import EcrivainGmail
+
+    con = db.connecter()
+    db.migrer(con)
+    compte = charger_comptes()[args.compte]
+    s, c = actions.libelles(con)
+    ec = EcrivainGmail(compte, actions.mode(con, args.compte), s, c)
+    try:
+        r = actions.verifier_emplacements(con, args.compte, ec)
+    finally:
+        ec.fermer()
+    print(f"{args.compte} : {r['verifies']} vérifiés, {r['changes']} changés")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="postroom")
     sous = parser.add_subparsers(dest="commande", required=True)
@@ -290,6 +428,40 @@ def main(argv=None) -> int:
     p = sous.add_parser("rapport-elements", help="éléments par type, suivis et Flux, sans corps de mail")
     p.add_argument("--compte", choices=list(COMPTES), required=True)
     p.set_defaults(func=cmd_rapport_elements)
+    p = sous.add_parser("mode", help="affiche ou change le mode d une boîte (inactif, simulation, reel)")
+    p.add_argument("--compte", choices=list(COMPTES), required=True)
+    p.add_argument("mode", nargs="?", choices=["inactif", "simulation", "reel"])
+    p.set_defaults(func=cmd_mode)
+    p = sous.add_parser("planifier", help="planifie le sort des mails triés et la purge (file d actions)")
+    p.add_argument("--compte", choices=list(COMPTES), required=True)
+    p.set_defaults(func=cmd_planifier)
+    p = sous.add_parser("executer-actions", help="exécute les actions prêtes (simulées hors mode reel)")
+    p.add_argument("--compte", choices=list(COMPTES))
+    p.add_argument("--maintenant", action="store_true", help="sans attendre le délai d annulation")
+    p.set_defaults(func=cmd_executer_actions)
+    p = sous.add_parser("annuler", help="annule un geste ou une action pas encore exécutés")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--geste", type=int)
+    g.add_argument("--action", type=int)
+    p.set_defaults(func=cmd_annuler)
+    p = sous.add_parser("supprimer", help="✕ sur un élément ou une ligne du Flux")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--element", type=int)
+    g.add_argument("--flux", type=int)
+    p.set_defaults(func=cmd_supprimer)
+    p = sous.add_parser("restaurer", help="remet un mail dans la boîte de réception")
+    p.add_argument("--mail", type=int, required=True)
+    p.set_defaults(func=cmd_restaurer)
+    p = sous.add_parser("purger", help="planifie la purge vers la Corbeille (J+purge_jours)")
+    p.add_argument("--compte", choices=list(COMPTES), required=True)
+    p.add_argument("--date", help="AAAA-MM-JJ : date du jour simulée")
+    p.set_defaults(func=cmd_purger)
+    p = sous.add_parser("rapport-actions", help="file d actions et emplacements")
+    p.add_argument("--compte", choices=list(COMPTES), required=True)
+    p.set_defaults(func=cmd_rapport_actions)
+    p = sous.add_parser("verifier-emplacements", help="relit dans Gmail l emplacement des mails déplacés")
+    p.add_argument("--compte", choices=list(COMPTES), required=True)
+    p.set_defaults(func=cmd_verifier_emplacements)
     args = parser.parse_args(argv)
     return args.func(args)
 

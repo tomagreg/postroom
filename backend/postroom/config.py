@@ -26,6 +26,8 @@ COMPTES = {
     "perso2": ("Secondaire", "gmail"),
     "voile": ("Cap Efrei", "gmail"),
     "cours": ("Cours", "gmail"),
+    # Boîte de test du jalon 4 : seule boîte où Postroom peut écrire avant le jalon 9.
+    "test": ("Test", "gmail"),
 }
 
 HOTES_EXEMPLE = {"", "imap.example.com"}

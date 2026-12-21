@@ -20,7 +20,7 @@ def fichier_comptes(tmp_path):
 
 def test_charger_comptes(fichier_comptes):
     comptes = charger_comptes(fichier_comptes)
-    assert list(comptes) == ["perso1", "perso2", "voile", "cours"]
+    assert list(comptes) == ["perso1", "perso2", "voile", "cours", "test"]
     assert comptes["perso1"].configure
     assert comptes["perso1"].mot_de_passe == "abcd efgh ijkl mnop"
     assert not comptes["voile"].configure
