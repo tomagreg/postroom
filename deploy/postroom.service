@@ -1,0 +1,14 @@
+[Unit]
+Description=Postroom v2 : API et front (Tailscale, port 5002)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=root
+WorkingDirectory=/root/postroom/backend
+ExecStart=/root/postroom/.venv/bin/python -m postroom serveur --host 100.67.37.21 --port 5002
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

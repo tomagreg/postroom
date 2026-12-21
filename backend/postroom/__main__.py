@@ -386,6 +386,50 @@ def cmd_verifier_emplacements(args) -> int:
     return 0
 
 
+def cmd_serveur(args) -> int:
+    import logging
+
+    from postroom.app import servir
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    servir(args.host, args.port)
+    return 0
+
+
+def cmd_passage(args) -> int:
+    """Un passage : toutes les boîtes actives (timer), ou une boîte (ajout guidé, avec --jours)."""
+    import json
+    import logging
+
+    from postroom import cycle
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    if args.compte and args.jours:
+        from postroom import db
+
+        con = db.connecter()
+        db.migrer(con)
+        r = cycle.passage_compte(con, args.compte, jours=args.jours, verifier=args.verifier)
+        print(json.dumps(r, ensure_ascii=False))
+        return 0
+    try:
+        r = cycle.passage(comptes=[args.compte] if args.compte else None, verifier=args.verifier)
+    except RuntimeError as e:
+        print(e)
+        return 0
+    print(json.dumps({"comptes": r.comptes, "actions": r.actions, "erreurs": r.erreurs}, ensure_ascii=False))
+    return 1 if r.erreurs else 0
+
+
+def cmd_actions_pretes(args) -> int:
+    from postroom import cycle
+
+    r = cycle.executer_actions()
+    if r.get("executees") or r.get("erreurs"):
+        print(r)
+    return 1 if r.get("erreurs") else 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="postroom")
     sous = parser.add_subparsers(dest="commande", required=True)
@@ -462,6 +506,17 @@ def main(argv=None) -> int:
     p = sous.add_parser("verifier-emplacements", help="relit dans Gmail l emplacement des mails déplacés")
     p.add_argument("--compte", choices=list(COMPTES), required=True)
     p.set_defaults(func=cmd_verifier_emplacements)
+    p = sous.add_parser("serveur", help="API et front (waitress)")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=5002)
+    p.set_defaults(func=cmd_serveur)
+    p = sous.add_parser("passage", help="un passage : lecture, tri, éléments, actions (postroom-cycle.timer)")
+    p.add_argument("--compte", choices=list(COMPTES))
+    p.add_argument("--jours", type=int, help="avec --compte : fenêtre lue (ajout d une boîte)")
+    p.add_argument("--verifier", action="store_true", help="relit aussi les emplacements dans Gmail (mode réel)")
+    p.set_defaults(func=cmd_passage)
+    p = sous.add_parser("actions-pretes", help="exécute les actions dont le délai est passé (postroom-actions.timer)")
+    p.set_defaults(func=cmd_actions_pretes)
     args = parser.parse_args(argv)
     return args.func(args)
 

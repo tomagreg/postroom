@@ -1,0 +1,10 @@
+[Unit]
+Description=Postroom : un passage (lecture, tri, éléments, actions)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/postroom/backend
+ExecStart=/usr/bin/flock -n /run/postroom-cycle.lock /root/postroom/.venv/bin/python -m postroom passage
+TimeoutStartSec=1h

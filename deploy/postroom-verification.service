@@ -1,0 +1,10 @@
+[Unit]
+Description=Postroom : passage avec relecture des emplacements dans Gmail (boîtes en mode réel)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/postroom/backend
+ExecStart=/usr/bin/flock -w 1800 /run/postroom-cycle.lock /root/postroom/.venv/bin/python -m postroom passage --verifier
+TimeoutStartSec=2h

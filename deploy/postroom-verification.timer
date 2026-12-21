@@ -1,0 +1,9 @@
+[Unit]
+Description=Postroom : vérification quotidienne des emplacements (04:30)
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Europe/Paris
+Persistent=true
+
+[Install]
+WantedBy=timers.target

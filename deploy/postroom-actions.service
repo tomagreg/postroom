@@ -1,0 +1,9 @@
+[Unit]
+Description=Postroom : actions prêtes sur les boîtes (après le délai d'annulation)
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/postroom/backend
+ExecStart=/root/postroom/.venv/bin/python -m postroom actions-pretes
+TimeoutStartSec=15min
