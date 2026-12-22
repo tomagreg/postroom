@@ -17,7 +17,7 @@ class Categorie:
     cle: str
     nom: str
     description: str
-    sort: str  # garder · suppression
+    sort: str  # garder · suppression · conserves
     comportement: str
     rubrique: str | None
     flux: str | None

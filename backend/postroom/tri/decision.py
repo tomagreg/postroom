@@ -20,8 +20,8 @@ CANDIDATURE_A_GARDER = ("entretien", "test", "proposition")
 
 
 def action_prevue(categorie: cats.Categorie | None, a_pj: bool, extraction: dict | None = None) -> str:
-    """garder (reste dans la boîte) · conserves (vraie pièce jointe) · suppression (§ 5 du plan).
-    Le sort vient de la catégorie ; une candidature qui demande une action (entretien, test,
+    """garder (reste dans la boîte) · conserves (vraie pièce jointe, ou catégorie au sort « conserves »)
+    · suppression (§ 5 du plan). Le sort vient de la catégorie ; une candidature qui demande une action (entretien, test,
     proposition) ou écrite par une personne reste dans la boîte."""
     if categorie is None or categorie.sort == "garder":
         return "garder"
@@ -30,6 +30,8 @@ def action_prevue(categorie: cats.Categorie | None, a_pj: bool, extraction: dict
         extraction.get("statut") in CANDIDATURE_A_GARDER or extraction.get("personne")
     ):
         return "garder"
+    if categorie.sort == "conserves":
+        return "conserves"
     return "conserves" if a_pj else "suppression"
 
 

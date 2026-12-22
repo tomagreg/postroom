@@ -84,10 +84,11 @@ async function majCategorie(c, champ, valeur) {
 async function majRubrique(r, champ, valeur) {
   try { await api.put(`/rubriques/${r.cle}`, { [champ]: valeur }); toast('Rubrique modifiée'); charger() } catch (e) { toastErreur(e) }
 }
-const nouvelleCat = ref({ cle: '', nom: '', description: '', rubrique: 'offers', flux: 'Autres', duree_jours: 7 })
+const nouvelleCat = ref({ cle: '', nom: '', description: '', rubrique: 'offers', flux: 'Autres', duree_jours: 7, sort: 'suppression' })
 async function ajouterCategorie() {
-  try { await api.post('/categories', { ...nouvelleCat.value, comportement: 'simple', sort: 'suppression' }); await chargerCategories(true); toast('Catégorie ajoutée, proposée à l’IA dès le prochain tri'); nouvelleCat.value = { cle: '', nom: '', description: '', rubrique: 'offers', flux: 'Autres', duree_jours: 7 } } catch (e) { toastErreur(e) }
+  try { await api.post('/categories', { ...nouvelleCat.value, comportement: 'simple' }); await chargerCategories(true); toast('Catégorie ajoutée, proposée à l’IA dès le prochain tri'); nouvelleCat.value = { cle: '', nom: '', description: '', rubrique: 'offers', flux: 'Autres', duree_jours: 7, sort: 'suppression' } } catch (e) { toastErreur(e) }
 }
+const SORTS = { suppression: 'Suppression', conserves: 'Conservés', garder: 'Reste dans la boîte' }
 const euros = (x) => (x == null ? '—' : x.toFixed(2).replace('.', ',') + ' $')
 </script>
 
@@ -141,7 +142,7 @@ const euros = (x) => (x == null ? '—' : x.toFixed(2).replace('.', ',') + ' $')
         <h2>Libellés Gmail</h2>
         <p class="muted petit intro">Où partent les mails une fois convertis en éléments.</p>
         <label class="lib"><span class="fort">Mails supprimés</span><input class="field mono" :value="reglages.libelle_suppression" @change="enregistrer('libelle_suppression', $event.target.value)"></label>
-        <label class="lib"><span class="fort">Mails avec pièce jointe</span><input class="field mono" :value="reglages.libelle_conserves" @change="enregistrer('libelle_conserves', $event.target.value)"></label>
+        <label class="lib"><span class="fort">Mails à conserver (pièce jointe ou catégorie « Conservés »)</span><input class="field mono" :value="reglages.libelle_conserves" @change="enregistrer('libelle_conserves', $event.target.value)"></label>
       </section>
       <section class="panel panel-lg">
         <h2>Priorité</h2>
@@ -187,6 +188,7 @@ const euros = (x) => (x == null ? '—' : x.toFixed(2).replace('.', ',') + ' $')
           <input class="field c-nom" :value="c.nom" aria-label="Nom" @change="majCategorie(c, 'nom', $event.target.value)">
           <textarea class="field c-desc" :value="c.description" aria-label="Description pour l'IA" rows="2" @change="majCategorie(c, 'description', $event.target.value)"></textarea>
           <span class="c-opts">
+            <label class="xs muted">Mail <select class="field sel-sort" :value="c.sort" :disabled="!!c.systeme" aria-label="Où va le mail" @change="majCategorie(c, 'sort', $event.target.value)"><option v-for="(l, k) in SORTS" :key="k" :value="k">{{ l }}</option></select></label>
             <label class="xs muted">Durée <input class="field num" type="number" min="0" max="365" :value="c.duree_jours ?? ''" @change="majCategorie(c, 'duree_jours', $event.target.value === '' ? null : Number($event.target.value))"></label>
             <label class="xs muted"><input type="checkbox" :checked="!!c.active" :disabled="!!c.systeme" @change="majCategorie(c, 'active', $event.target.checked ? 1 : 0)"> active</label>
           </span>
@@ -198,6 +200,7 @@ const euros = (x) => (x == null ? '—' : x.toFixed(2).replace('.', ',') + ' $')
           <input v-model="nouvelleCat.cle" class="field" placeholder="cle_sans_espace" aria-label="Clé">
           <input v-model="nouvelleCat.nom" class="field" placeholder="Nom affiché" aria-label="Nom">
           <input v-model="nouvelleCat.description" class="field large" placeholder="Description pour l'IA" aria-label="Description">
+          <select v-model="nouvelleCat.sort" class="field" aria-label="Où va le mail"><option v-for="(l, k) in SORTS" :key="k" :value="k">{{ l }}</option></select>
           <select v-model="nouvelleCat.rubrique" class="field" aria-label="Rubrique"><option v-for="r in rubriques.filter((x) => x.page === 'notifs')" :key="r.cle" :value="r.cle">{{ r.nom }}</option></select>
           <button class="btn btn-primary" :disabled="!nouvelleCat.cle || !nouvelleCat.nom" @click="ajouterCategorie">Ajouter</button>
         </div>
@@ -263,6 +266,7 @@ const euros = (x) => (x == null ? '—' : x.toFixed(2).replace('.', ',') + ' $')
 .c-desc{height:auto;min-height:40px;padding:8px 12px;font-weight:400;resize:vertical}
 .c-opts{display:flex;flex-direction:column;gap:6px}
 .c-opts label{display:flex;align-items:center;gap:6px}
+.sel-sort{height:32px;padding:0 8px;font-size:var(--fs-sm)}
 .sous{margin-top:22px}
 .rubs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
 .rub{display:flex;align-items:center;gap:8px}
